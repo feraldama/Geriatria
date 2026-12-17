@@ -167,8 +167,7 @@ pnpm format         # formatea con Prettier
 pnpm format:check   # verifica formato sin escribir
 ```
 
-Estos mismos pasos corren en CI (`.github/workflows/ci.yml`) en cada push y
-pull request, junto con el build de las imágenes Docker.
+No hay CI en GitHub: correr estos pasos en la PC antes de commitear y desplegar.
 
 > `apps/api` y `apps/web` consumen `@geriatria/schemas` **compilado**
 > (`packages/schemas/dist`), no el código fuente. Por eso sus scripts `test` y
