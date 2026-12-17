@@ -17,6 +17,7 @@ import { es } from "date-fns/locale";
 import { ChevronLeft, ChevronRight, Plus, CalendarDays } from "lucide-react";
 import {
   formatDate,
+  formatTime,
   PERMISSIONS,
   type AppointmentItem,
   type AppointmentStatus,
@@ -24,12 +25,14 @@ import {
 import { ApiError } from "@/lib/api";
 import {
   useAppointments,
+  useDeleteAppointment,
   useUpdateAppointmentStatus,
 } from "@/lib/appointments";
 import { useCurrentUser, hasPermission } from "@/lib/auth";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { AppointmentForm } from "@/components/appointment-form";
 import { DayView } from "@/components/agenda/day-view";
 import { WeekView } from "@/components/agenda/week-view";
@@ -73,11 +76,14 @@ function Agenda() {
   const canClinical = hasPermission(user, PERMISSIONS.CLINICAL_WRITE);
   const { toast } = useToast();
   const statusMutation = useUpdateAppointmentStatus();
+  const deleteMutation = useDeleteAppointment();
 
   // Estado del modal de cita.
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<AppointmentItem | undefined>();
   const [presetDate, setPresetDate] = useState<string | undefined>();
+  // Cita a eliminar: la confirmación se abre encima del modal de edición.
+  const [toDelete, setToDelete] = useState<AppointmentItem | null>(null);
 
   // Rango [from, to) a consultar según la vista. Los límites se calculan en la
   // zona de la clínica: con los del navegador se perdían las citas de los
@@ -142,6 +148,18 @@ function Agenda() {
       toast("Estado actualizado");
     } catch (err) {
       toast(err instanceof ApiError ? err.message : "No se pudo cambiar el estado", "error");
+    }
+  }
+
+  async function onConfirmDelete() {
+    if (!toDelete) return;
+    try {
+      await deleteMutation.mutateAsync(toDelete.id);
+      toast("Cita eliminada");
+      setToDelete(null);
+      setFormOpen(false);
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : "No se pudo eliminar la cita", "error");
     }
   }
 
@@ -248,14 +266,34 @@ function Agenda() {
         title={editing ? "Editar cita" : "Nueva cita"}
         onClose={() => setFormOpen(false)}
         closeOnBackdrop={false}
+        // Con la confirmación abierta, Escape solo debe cerrar la confirmación.
+        closeOnEscape={!toDelete}
       >
         <AppointmentForm
           initial={editing}
           defaultDate={presetDate}
           onSuccess={() => setFormOpen(false)}
           onCancel={() => setFormOpen(false)}
+          onDelete={editing && canWrite ? () => setToDelete(editing) : undefined}
         />
       </Dialog>
+
+      <ConfirmDialog
+        open={!!toDelete}
+        title="¿Eliminar la cita?"
+        description={
+          toDelete
+            ? `Se quitará de la agenda la cita de ${toDelete.patientName} del ${formatDate(
+                toDelete.scheduledAt,
+              )} a las ${formatTime(toDelete.scheduledAt)}.`
+            : ""
+        }
+        confirmLabel="Eliminar"
+        destructive
+        loading={deleteMutation.isPending}
+        onConfirm={onConfirmDelete}
+        onCancel={() => setToDelete(null)}
+      />
     </div>
   );
 }

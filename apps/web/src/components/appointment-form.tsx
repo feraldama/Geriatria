@@ -49,9 +49,17 @@ interface AppointmentFormProps {
   defaultDate?: string; // dd/mm/aaaa al crear desde un día del calendario
   onSuccess: () => void;
   onCancel: () => void;
+  /** Solo en edición: pide confirmación y elimina la cita (carga por error). */
+  onDelete?: () => void;
 }
 
-export function AppointmentForm({ initial, defaultDate, onSuccess, onCancel }: AppointmentFormProps) {
+export function AppointmentForm({
+  initial,
+  defaultDate,
+  onSuccess,
+  onCancel,
+  onDelete,
+}: AppointmentFormProps) {
   const { toast } = useToast();
   const create = useCreateAppointment();
   const update = useUpdateAppointment(initial?.id ?? "");
@@ -239,7 +247,18 @@ export function AppointmentForm({ initial, defaultDate, onSuccess, onCancel }: A
         <Textarea id="notes" {...register("notes")} />
       </Field>
 
-      <div className="flex justify-end gap-3 pt-2">
+      <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+        {isEdit && onDelete && (
+          <Button
+            type="button"
+            variant="destructive"
+            className="mr-auto"
+            onClick={onDelete}
+            disabled={mutation.isPending}
+          >
+            Eliminar
+          </Button>
+        )}
         <Button type="button" variant="outline" onClick={onCancel} disabled={mutation.isPending}>
           Cancelar
         </Button>
