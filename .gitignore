@@ -53,3 +53,6 @@ desktop.ini
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Índice local de skills de Gentle AI
+.atl/
