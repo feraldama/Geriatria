@@ -12,11 +12,22 @@
 #   4. Respaldo (base + estudios) ANTES de `prisma migrate deploy`.
 #   5. Cambia `current` y reinicia. Quedan las últimas 3 versiones.
 #
-# Requiere la clave ~/.ssh/kinesio_vps (el mismo VPS que Kinesio Escor).
+# Requiere la clave ~/.ssh/technow_vps (la del VPS de Hostinger). Tiene
+# passphrase: en Windows va cargada en el ssh-agent de Windows, que el ssh de
+# Git Bash no ve; por eso ahí se usan ssh.exe/scp.exe de Windows.
+# Otra clave: GERIATRIA_VPS_CLAVE=~/.ssh/otra bash scripts/desplegar-vps.sh
 set -euo pipefail
 
 SERVIDOR="${GERIATRIA_VPS:-root@179.197.76.228}"
-CLAVE="${GERIATRIA_VPS_CLAVE:-$HOME/.ssh/kinesio_vps}"
+CLAVE="${GERIATRIA_VPS_CLAVE:-$HOME/.ssh/technow_vps}"
+
+SSH=ssh SCP=scp
+ruta() { printf '%s' "$1"; }
+if [ -x /c/Windows/System32/OpenSSH/ssh.exe ] && command -v cygpath >/dev/null; then
+  SSH=/c/Windows/System32/OpenSSH/ssh.exe SCP=/c/Windows/System32/OpenSSH/scp.exe
+  ruta() { cygpath -w "$1"; }
+fi
+[ -f "$CLAVE" ] || { echo "✗ No existe la clave $CLAVE" >&2; exit 1; }
 
 cd "$(git rev-parse --show-toplevel)"
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
@@ -26,10 +37,10 @@ SHA=$(git rev-parse --short HEAD)
 PAQUETE="$(mktemp -d)/geriatria-$SHA.tgz"
 git archive --format=tar.gz -o "$PAQUETE" HEAD
 echo "→ Subiendo $SHA"
-scp -q -i "$CLAVE" "$PAQUETE" "$SERVIDOR:/tmp/geriatria-$SHA.tgz"
+"$SCP" -q -i "$(ruta "$CLAVE")" "$(ruta "$PAQUETE")" "$SERVIDOR:/tmp/geriatria-$SHA.tgz"
 rm -f "$PAQUETE"
 
-ssh -i "$CLAVE" -o BatchMode=yes "$SERVIDOR" "SHA=$SHA FORZAR_MIGRACION=${FORZAR_MIGRACION:-0} bash -s" <<'REMOTO'
+"$SSH" -i "$(ruta "$CLAVE")" -o BatchMode=yes "$SERVIDOR" "SHA=$SHA FORZAR_MIGRACION=${FORZAR_MIGRACION:-0} bash -s" <<'REMOTO'
 set -euo pipefail
 BASE=/opt/geriatria
 R=$BASE/releases/$SHA-$(date +%Y%m%d%H%M%S)
