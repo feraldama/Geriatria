@@ -3,6 +3,7 @@
 #
 #   bash scripts/desplegar-vps.sh
 #
+#   0. Corre typecheck, lint y tests en la PC; si alguno falla, no sube nada.
 #   1. Sube `git archive HEAD`: sólo lo commiteado viaja.
 #   2. Instala y compila en una carpeta NUEVA; si algo falla, lo que corre no se tocó.
 #   3. Revisa las migraciones PENDIENTES: si alguna puede editar o borrar datos
@@ -30,9 +31,39 @@ fi
 [ -f "$CLAVE" ] || { echo "✗ No existe la clave $CLAVE" >&2; exit 1; }
 
 cd "$(git rev-parse --show-toplevel)"
-if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
-  echo "⚠ Hay cambios sin commitear: NO se despliegan (sólo viaja HEAD)." >&2
+
+# Sin CI en GitHub, esta es la única verificación antes de producción.
+# Se verifica la copia de trabajo pero se despliega HEAD: para que lo verificado
+# sea lo que viaja, la copia tiene que estar limpia (incluidos los archivos
+# nuevos sin agregar, que podrían hacer pasar tests que HEAD no pasa).
+# De a un paquete por vez: en paralelo, api y web recompilan
+# packages/schemas/dist al mismo tiempo y en Windows chocan (EPERM).
+# CI=1: ningún test runner queda en modo watch esperando.
+# Sólo para una urgencia: SALTEAR_VERIFICACION=1 bash scripts/desplegar-vps.sh
+SUCIOS=$(git status --porcelain)
+if [ "${SALTEAR_VERIFICACION:-0}" = 1 ]; then
+  echo "⚠ SALTEAR_VERIFICACION=1: se despliega SIN typecheck, lint ni tests." >&2
+  [ -z "$SUCIOS" ] || echo "⚠ Hay cambios sin commitear: NO se despliegan (sólo viaja HEAD)." >&2
+else
+  if [ -n "$SUCIOS" ]; then
+    printf '%s\n' "$SUCIOS" >&2
+    echo "✗ Hay cambios sin commitear: la verificación no probaría lo que se despliega." >&2
+    echo "  Commitealos o guardalos (git stash -u) y volvé a correr el script." >&2
+    exit 1
+  fi
+  LOGS=$(mktemp -d)
+  for paso in typecheck lint test; do
+    echo "→ Verificando: $paso (detalle en $LOGS/$paso.log)"
+    if ! CI=1 pnpm -r --workspace-concurrency=1 run "$paso" >"$LOGS/$paso.log" 2>&1; then
+      tail -n 60 "$LOGS/$paso.log" >&2
+      echo "✗ Falló '$paso': no se despliega nada. Salida completa: $LOGS/$paso.log" >&2
+      exit 1
+    fi
+    rm -f "$LOGS/$paso.log"
+  done
+  rmdir "$LOGS"
 fi
+
 SHA=$(git rev-parse --short HEAD)
 PAQUETE="$(mktemp -d)/geriatria-$SHA.tgz"
 git archive --format=tar.gz -o "$PAQUETE" HEAD
