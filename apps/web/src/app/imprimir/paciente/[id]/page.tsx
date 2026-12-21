@@ -5,6 +5,7 @@ import { Printer } from "lucide-react";
 import {
   calculateAge,
   formatDate,
+  formatDateTime,
   SEX_LABELS,
   MARITAL_STATUS_LABELS,
   DEPENDENCY_LEVEL_LABELS,
@@ -16,7 +17,9 @@ import {
   gdsStageLabel,
   PHYSICAL_EXAM_GROUPS,
   type AssessmentScaleItem,
+  type ConsultationItem,
 } from "@geriatria/schemas";
+import { VitalsSummary } from "@/components/vitals-summary";
 import { usePatient } from "@/lib/patients";
 import { useMedications } from "@/lib/medications";
 import { useScales } from "@/lib/scales";
@@ -58,10 +61,8 @@ export default function ResumenImprimiblePage() {
 
   const activeMeds = (meds ?? []).filter((m) => m.status === "ACTIVA");
   const latestSyndromes = syndromes?.[0];
-  // Examen estructurado de la consulta más reciente que tenga datos.
-  const examConsult = (consultations ?? []).find(
-    (c) => c.physicalExam && Object.keys(c.physicalExam).length > 0,
-  );
+  // La API devuelve todas las consultas (sin paginar), ordenadas desc.
+  const allConsultations = consultations ?? [];
 
   // Última escala aplicada por tipo.
   const latestByType = new Map<string, AssessmentScaleItem>();
@@ -204,27 +205,6 @@ export default function ResumenImprimiblePage() {
         </Section>
       )}
 
-      {examConsult?.physicalExam && (
-        <Section title={`Examen físico / neurológico (${formatDate(examConsult.date)})`}>
-          {PHYSICAL_EXAM_GROUPS.map((g) => {
-            const fields = g.fields.filter((f) => examConsult.physicalExam![f.id]);
-            if (fields.length === 0) return null;
-            return (
-              <div key={g.key} className="mb-2">
-                <p className="text-sm font-semibold text-muted-foreground">{g.title}</p>
-                <ul className="list-disc pl-5 text-sm">
-                  {fields.map((f) => (
-                    <li key={f.id}>
-                      <span className="font-medium">{f.label}:</span> {examConsult.physicalExam![f.id]}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            );
-          })}
-        </Section>
-      )}
-
       {carePlan && (carePlan.objectives || carePlan.indications || carePlan.nextControls) && (
         <Section title="Plan de cuidados">
           {carePlan.objectives && <Block label="Objetivos" value={carePlan.objectives} />}
@@ -236,10 +216,78 @@ export default function ResumenImprimiblePage() {
         </Section>
       )}
 
+      {/* Historia completa: todas las consultas, de la más reciente a la más antigua. */}
+      <Section title={`Consultas (${allConsultations.length})`}>
+        {allConsultations.length === 0 ? (
+          <p className="text-muted-foreground">Sin consultas registradas.</p>
+        ) : (
+          <div className="flex flex-col gap-4">
+            {allConsultations.map((c) => (
+              <ConsultationPrint key={c.id} c={c} />
+            ))}
+          </div>
+        )}
+      </Section>
+
       <p className="mt-8 border-t border-border pt-3 text-xs text-muted-foreground">
         Documento generado automáticamente. Herramienta de apoyo; no sustituye el criterio clínico.
       </p>
     </main>
+  );
+}
+
+// Una consulta completa: SOAP, examen físico/neurológico y signos vitales.
+// break-inside-avoid evita que una consulta corta quede partida entre hojas.
+function ConsultationPrint({ c }: { c: ConsultationItem }) {
+  const soap = [
+    { label: "Subjetivo", value: c.subjective },
+    { label: "Objetivo", value: c.objective },
+    { label: "Análisis / Evaluación", value: c.assessment },
+    { label: "Plan", value: c.plan },
+  ].filter((s) => s.value);
+  const examGroups = c.physicalExam
+    ? PHYSICAL_EXAM_GROUPS.map((g) => ({
+        key: g.key,
+        title: g.title,
+        fields: g.fields.filter((f) => c.physicalExam![f.id]),
+      })).filter((g) => g.fields.length > 0)
+    : [];
+
+  return (
+    <article className="break-inside-avoid border-l-2 border-border pl-3">
+      <h3 className="mb-1 font-semibold">{formatDateTime(c.date)}</h3>
+      {soap.length === 0 && examGroups.length === 0 && c.vitalSigns.length === 0 && (
+        <p className="text-sm text-muted-foreground">Sin datos cargados.</p>
+      )}
+      {soap.map((s) => (
+        <Block key={s.label} label={s.label} value={s.value!} />
+      ))}
+      {examGroups.length > 0 && (
+        <div className="mb-2">
+          <p className="text-sm font-semibold text-muted-foreground">Examen físico / neurológico</p>
+          {examGroups.map((g) => (
+            <div key={g.key} className="mt-1">
+              <p className="text-sm font-medium">{g.title}</p>
+              <ul className="list-disc pl-5 text-sm">
+                {g.fields.map((f) => (
+                  <li key={f.id}>
+                    <span className="font-medium">{f.label}:</span> {c.physicalExam![f.id]}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+      {c.vitalSigns.length > 0 && (
+        <div className="mb-2 text-sm">
+          <p className="font-semibold text-muted-foreground">Signos vitales</p>
+          {c.vitalSigns.map((v) => (
+            <VitalsSummary key={v.id} v={v} />
+          ))}
+        </div>
+      )}
+    </article>
   );
 }
 
