@@ -12,8 +12,8 @@ export const LETTERHEAD: {
 } = {
   name: "Dra. Verónica Miranda Aldama",
   title: "Médica especialista en Geriatría",
-  registration: null,
+  registration: "Reg. Prof. Nº 18.966",
   address: null,
-  phone: null,
+  phone: "Tel.: 0994395529",
   email: null,
 };
