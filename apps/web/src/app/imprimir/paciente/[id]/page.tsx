@@ -20,6 +20,7 @@ import {
   type ConsultationItem,
 } from "@geriatria/schemas";
 import { VitalsSummary } from "@/components/vitals-summary";
+import { LETTERHEAD } from "@/lib/letterhead";
 import { usePatient } from "@/lib/patients";
 import { useMedications } from "@/lib/medications";
 import { useScales } from "@/lib/scales";
@@ -72,11 +73,20 @@ export default function ResumenImprimiblePage() {
 
   return (
     <main className="mx-auto max-w-3xl bg-white p-8 text-[15px] text-foreground">
-      {/* Encabezado + acción (la acción no se imprime) */}
-      <div className="mb-6 flex items-start justify-between gap-4 border-b border-border pb-4">
+      {/* Membrete + acción (la acción no se imprime) */}
+      <div className="mb-4 flex items-start justify-between gap-4 border-b-2 border-foreground pb-3">
         <div>
-          <h1 className="font-heading text-2xl font-semibold">Resumen clínico</h1>
-          <p className="text-muted-foreground">Sistema de Geriatría · {formatDate(new Date())}</p>
+          <p className="font-heading text-xl font-semibold">{LETTERHEAD.name}</p>
+          {[LETTERHEAD.title, LETTERHEAD.registration].some(Boolean) && (
+            <p className="text-sm">
+              {[LETTERHEAD.title, LETTERHEAD.registration].filter(Boolean).join(" · ")}
+            </p>
+          )}
+          {[LETTERHEAD.address, LETTERHEAD.phone, LETTERHEAD.email].some(Boolean) && (
+            <p className="text-sm text-muted-foreground">
+              {[LETTERHEAD.address, LETTERHEAD.phone, LETTERHEAD.email].filter(Boolean).join(" · ")}
+            </p>
+          )}
         </div>
         <button
           type="button"
@@ -86,6 +96,11 @@ export default function ResumenImprimiblePage() {
           <Printer className="h-5 w-5" aria-hidden />
           Imprimir / Guardar PDF
         </button>
+      </div>
+
+      <div className="mb-6 flex items-baseline justify-between gap-4">
+        <h1 className="font-heading text-2xl font-semibold">Resumen clínico</h1>
+        <p className="text-muted-foreground">{formatDate(new Date())}</p>
       </div>
 
       <Section title="Datos del paciente">
@@ -228,6 +243,17 @@ export default function ResumenImprimiblePage() {
           </div>
         )}
       </Section>
+
+      {/* Firma y sello: espacio en blanco sobre la línea para firmar a mano. */}
+      <div className="mt-16 flex break-inside-avoid justify-end">
+        <div className="w-64 text-center">
+          <div className="border-t border-foreground pt-1">
+            <p className="font-semibold">{LETTERHEAD.name}</p>
+            {LETTERHEAD.registration && <p className="text-sm">{LETTERHEAD.registration}</p>}
+            <p className="text-sm text-muted-foreground">Firma y sello</p>
+          </div>
+        </div>
+      </div>
 
       <p className="mt-8 border-t border-border pt-3 text-xs text-muted-foreground">
         Documento generado automáticamente. Herramienta de apoyo; no sustituye el criterio clínico.
